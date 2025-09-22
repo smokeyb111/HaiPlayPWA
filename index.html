@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Haivision .haiplay Builder — Offline</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-700: #1d4ed8;
+      --accent: #059669;
+      --danger: #e11d48;
+      --shadow: 0 6px 20px rgba(2,6,23,.06);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    }
+    .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    h1 { margin: 0; font-size: 28px; font-weight: 800; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .controls { display: flex; align-items: center; gap: 8px; }
+    .select, .input, .button { border-radius: 12px; border: 1px solid var(--border); }
+    .select, .input { padding: 10px 12px; background: #fff; }
+    .button {
+      background: var(--primary);
+      color: #fff; border: none; padding: 10px 14px; font-weight: 700;
+      cursor: pointer; box-shadow: var(--shadow);
+    }
+    .button:hover { background: var(--primary-700); }
+    .button.ghost { background: var(--accent); box-shadow: none; }
+    .button.ghost:hover { filter: brightness(0.95); }
+    .button.danger { background: var(--danger); box-shadow: none; }
+    .grid { display: grid; gap: 18px; margin-top: 18px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
+    .stack { display: grid; gap: 12px; }
+    .row-split { display: grid; gap: 10px; grid-template-columns: 1fr auto; }
+    .label { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+    .kv { background: #f1f5f9; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    .entry { border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .grid-fields { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0,1fr)); }
+    @media (max-width: 900px) { .grid-fields { grid-template-columns: 1fr 1fr; } }
+    .iconbox { width: 112px; height: 112px; border: 1px dashed var(--border); border-radius: 16px; background: #f8fafc; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .iconbox img { width: 100%; height: 100%; object-fit: cover; }
+    .small { font-size: 12px; color: var(--muted); }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .invalid { border-color: var(--danger) !important; }
+    .aside { display: grid; gap: 18px; }
+  </style>
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#2563eb">
+</head>
+<body>
+  <div class="container">
+    <div class="row">
+      <h1>Haivision .haiplay Builder (Offline)</h1>
+      <div class="controls">
+        <label class="small">Export:</label>
+        <select id="export-kind" class="select">
+          <option value="stream">Stream presets (.haiplay)</option>
+          <option value="lineup">Local Lineup (.haiplay, experimental)</option>
+        </select>
+        <button id="export-btn" class="button">Export .haiplay</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="panel stack" style="grid-column: span 2;">
+        <div class="row-split">
+          <input id="title" class="input" placeholder="File title (e.g., APB Lineup or APB Stream Presets)" />
+          <button id="add" class="button ghost">+ Add Preset</button>
+        </div>
+        <div id="entries" class="stack"></div>
+      </div>
+
+      <div class="aside">
+        <div class="panel">
+          <div class="label">.haiplay Icon</div>
+          <div id="iconbox" class="iconbox" title="Drag an image here to set the .haiplay icon">
+            <img id="iconimg" alt="icon" />
+          </div>
+          <div class="hint">Drag & drop an image onto the box.</div>
+        </div>
+
+        <div class="panel">
+          <div class="label">Import .haiplay</div>
+          <input id="import-file" type="file" accept=".haiplay,application/json" />
+          <div class="hint">Imports Stream presets exactly. Lineup import/export is experimental — if a lineup fails to import on device, host the file and use a Universal Link instead.</div>
+        </div>
+
+        <div class="panel">
+          <div class="label">Universal Link helper</div>
+          <input id="ul-in" class="input" placeholder="https://example.com/lineup_file.haiplay" />
+          <div id="ul-out" class="small" style="word-break: break-all; margin-top: 6px;"></div>
+        </div>
+
+        <div class="panel small">
+          <strong>Notes</strong>
+          <ul>
+            <li>If Encryption is on, Passphrase must be 10–80 characters.</li>
+            <li>Caller vs Listener is inferred from presence of host in the SRT URL.</li>
+            <li>Rendezvous requires a host and both ends enabling it.</li>
+            <li>Stream export mirrors known .haiplay schema for compatibility.</li>
+            <li>Local Lineup export is provided for convenience; if device rejects it, host the lineup and share its Universal Link.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function uuid4() {
+      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+        const r = (Math.random() * 16) | 0;
+        const v = c === "x" ? r : (r & 0x3) | 0x8;
+        return v.toString(16);
+      }).toUpperCase();
+    }
+
+    const DEFAULT_ICON_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAACXBIWXMAAAsSAAALEgHS3X78AAABfUlEQVR4nO3UsQ3CMBQF0e1b8Kc8KZ6OqjYdr2y9u6g3w0oX3q1QYx1Slt1aX1WkM2f7y0w7jQAwAAAAAAAAAAgGg3y2pO0g8m9+3v9v0w+J4k7/1w9O0m1M8oV4o6zYI2Vw1n6y+z7w6fKx0zY0k2Jf1v5s3v/9mG5B6mJw6X9f8b0q9e4nlg7y0nKjJ9m2hJ3z1+Xo3G2W9xJQw2o6vYq4l8nJkqK0lqgq3O1yQ7wq6H9r1zJQkz0xq0Jm8bHq6g7c0k0mI2l6k7r0a7vD0nY0W2o5p6m5qQAAAAAAAAAAADg3wI9p0f2R1Yz2Wgq2z9qB7x3h6K1f0sC0vYb3m4tq7yF7Yh3Uu2b0b2vH6Z7c5cC1f3n3xF8o1F9Ykq8m9hV5W7w0lHn1W8K8A2f6gX3n8o7wAAAAAAAAAAAAAAAC8EwB8H6t4Jv6rWgAAAABJRU5ErkJggg==";
+
+    const VIDEO_CODECS = [
+      { key: "H264", fourCCInt: 1635148593 },
+      { key: "HEVC", fourCCInt: 1752589105 },
+    ];
+    const RES_PRESETS = [
+      { key: "480p", w: 854, h: 480 },
+      { key: "720p", w: 1280, h: 720 },
+      { key: "1080p", w: 1920, h: 1080 },
+      { key: "2160p", w: 3840, h: 2160 },
+    ];
+    const FRAMERATES = [15, 25, 30, 50, 60];
+
+    const DEFAULT_ENTRY = () => ({
+      name: "SRT Preset",
+      mode: "caller",
+      host: "",
+      port: 9000,
+      encryption: 2,
+      passphrase: "",
+      streamid: "",
+      latency: 200,
+      localPort: 0,
+      vcodec: "H264",
+      vbitrateK: 2000,
+      abitrateK: 128,
+      resolution: "720p",
+      framerate: 30,
+      description: "",
+      id: uuid4(),
+    });
+
+    function buildSrtUrl(e, intent) {
+      const q = new URLSearchParams();
+      if (e.latency) q.set("Latency", String(e.latency));
+      if (e.encryption) q.set("Encryption", String(e.encryption));
+      if (e.encryption && e.passphrase) q.set("Passphrase", encodeURIComponent(e.passphrase));
+      if (e.mode === "caller" && e.streamid) q.set("StreamID", e.streamid);
+      if (e.localPort && Number(e.localPort) !== 0) q.set("LocalPort", String(e.localPort));
+      if (e.mode === "rendezvous") q.set("Rendezvous", "1");
+      if (intent === "stream") q.set("Sender", "1");
+      const hostPart = e.mode === "listener" ? "" : e.host || "";
+      const base = `srt://${hostPart}${hostPart ? ":" : ""}${e.port || 0}`;
+      const qp = q.toString();
+      return qp ? `${base}?${qp}` : base;
+    }
+
+    function makePlayUrl(e) {
+      const srt = buildSrtUrl(e, "play");
+      return "https://play.haivision.com/play?url=" + encodeURIComponent(srt);
+    }
+    function makeLineupUniversalLink(lineupUrl) {
+      return "https://play.haivision.com/lineup?url=" + encodeURIComponent(lineupUrl);
+    }
+
+    const state = {
+      title: "APB SRT Presets",
+      exportKind: "stream",
+      entries: [DEFAULT_ENTRY()],
+      fileIconDataUrl: "data:image/png;base64," + DEFAULT_ICON_BASE64,
+    };
+
+    function el(tag, cls, attrs={}) {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === "text") n.textContent = v;
+        else if (k === "html") n.innerHTML = v;
+        else if (k.startsWith("on") && typeof v === "function") n.addEventListener(k.substring(2), v);
+        else n.setAttribute(k, v);
+      }
+      return n;
+    }
+
+    function render() {
+      document.getElementById("title").value = state.title;
+      document.getElementById("export-kind").value = state.exportKind;
+      document.getElementById("iconimg").src = state.fileIconDataUrl;
+
+      const entriesRoot = document.getElementById("entries");
+      entriesRoot.innerHTML = "";
+      state.entries.forEach((e, i) => {
+        const box = el("div", "entry stack");
+
+        const head = el("div", "row-split");
+        const name = el("input", "input", { placeholder: "Preset / Channel name", value: e.name });
+        name.oninput = () => { e.name = name.value; };
+        const rm = el("button", "button danger", { text: "Remove" });
+        rm.onclick = () => { state.entries.splice(i,1); render(); };
+        head.appendChild(name); head.appendChild(rm);
+
+        const fields = el("div", "grid-fields");
+        fields.appendChild(buildSelect("Mode", e.mode, ["caller","listener","rendezvous"], v => { e.mode = v; render(); }));
+        fields.appendChild(buildInput("Host", e.host, v => e.host = v, e.mode === "listener" ? "(ignored in listener)" : "example.com or 203.0.113.10"));
+        fields.appendChild(buildNumber("Port", e.port, v => e.port = v));
+        fields.appendChild(buildNumber("Local Port (optional)", e.localPort, v => e.localPort = v));
+        fields.appendChild(buildSelect("Encryption", String(e.encryption), [{v:"0",t:"Off"},{v:"1",t:"AES-128"},{v:"2",t:"AES-256"}], v => { e.encryption = Number(v); render(); }));
+
+        const passWrap = el("div", "");
+        passWrap.appendChild(el("div", "label", { text: "Passphrase" + (e.encryption ? " (10–80 chars)" : "") }));
+        const pass = el("input", "input" + (e.encryption && e.passphrase && (e.passphrase.length < 10 || e.passphrase.length > 80) ? " invalid" : ""), { value: e.passphrase, placeholder: e.encryption ? "Required if encryption on" : "Disabled" });
+        pass.oninput = () => { e.passphrase = pass.value; if (e.encryption) pass.classList.toggle("invalid", e.passphrase && (e.passphrase.length < 10 || e.passphrase.length > 80)); };
+        passWrap.appendChild(pass);
+        fields.appendChild(passWrap);
+
+        fields.appendChild(buildInput("StreamID (Caller only)", e.streamid, v => e.streamid = v, "e.g., bpba_event_720p"));
+        fields.appendChild(buildNumber("Latency (ms)", e.latency, v => e.latency = v));
+
+        if (state.exportKind === "stream") {
+          fields.appendChild(buildSelect("Video Codec", e.vcodec, VIDEO_CODECS.map(x=>x.key), v => e.vcodec = v));
+          fields.appendChild(buildNumber("Video Bitrate (Kbps)", e.vbitrateK, v => e.vbitrateK = v));
+          fields.appendChild(buildNumber("Audio Bitrate (Kbps)", e.abitrateK, v => e.abitrateK = v));
+          fields.appendChild(buildSelect("Resolution", e.resolution, RES_PRESETS.map(x=>x.key), v => e.resolution = v));
+          fields.appendChild(buildSelect("Framerate", String(e.framerate), FRAMERATES.map(x=>String(x)), v => e.framerate = Number(v)));
+        }
+
+        box.appendChild(head);
+        box.appendChild(fields);
+
+        const calcRow = el("div", "", {});
+        const srtBox = el("div", "kv", {});
+        srtBox.appendChild(el("div", "label", { text: "SRT URL" }));
+        const srtCode = el("code", "", { text: buildSrtUrl(e, state.exportKind === "stream" ? "stream" : "play") });
+        srtBox.appendChild(srtCode);
+
+        const playBox = el("div", "kv", {});
+        playBox.appendChild(el("div", "label", { text: "Playmaker Link (tap-to-open)" }));
+        const a = el("a", "", { text: makePlayUrl(e) });
+        a.href = makePlayUrl(e); a.target = "_blank"; a.rel = "noreferrer";
+        a.style.fontSize = "12px"; a.style.wordBreak = "break-all"; a.style.textDecoration = "underline";
+        playBox.appendChild(a);
+
+        calcRow.style.display = "grid";
+        calcRow.style.gridTemplateColumns = "1fr 1fr";
+        calcRow.style.gap = "10px";
+        calcRow.appendChild(srtBox); calcRow.appendChild(playBox);
+        box.appendChild(calcRow);
+
+        entriesRoot.appendChild(box);
+      });
+    }
+
+    function buildInput(label, value, oninput, placeholder="") {
+      const wrap = el("div","");
+      wrap.appendChild(el("div","label",{text:label}));
+      const input = el("input","input",{value, placeholder});
+      input.oninput = () => oninput(input.value);
+      wrap.appendChild(input);
+      return wrap;
+    }
+    function buildNumber(label, value, oninput) {
+      const wrap = el("div","");
+      wrap.appendChild(el("div","label",{text:label}));
+      const input = el("input","input",{type:"number", value});
+      input.oninput = () => oninput(Number(input.value || 0));
+      wrap.appendChild(input);
+      return wrap;
+    }
+    function buildSelect(label, value, options, oninput) {
+      const wrap = el("div","");
+      wrap.appendChild(el("div","label",{text:label}));
+      const sel = el("select","select",{});
+      if (Array.isArray(options)) {
+        if (typeof options[0] === "string") {
+          options.forEach(o => { const opt = el("option","",{text:o}); opt.value = o; sel.appendChild(opt); });
+        } else {
+          options.forEach(o => { const opt = el("option","",{text:o.t}); opt.value = o.v; sel.appendChild(opt); });
+        }
+      }
+      sel.value = value;
+      sel.oninput = () => oninput(sel.value);
+      wrap.appendChild(sel);
+      return wrap;
+    }
+
+    function exportHaiplay() {
+      const j = {
+        icon: (state.fileIconDataUrl || "").split(",")[1] || DEFAULT_ICON_BASE64,
+        lineups: [],
+        name: state.title || "Lineups",
+        version: 3,
+        description: "",
+        id: uuid4(),
+      };
+
+      if (state.exportKind === "stream") {
+        j.lineups = state.entries.map(e => {
+          const srt = buildSrtUrl(e, "stream");
+          const res = RES_PRESETS.find(r => r.key === e.resolution) || RES_PRESETS[1];
+          const vc = VIDEO_CODECS.find(v => v.key === e.vcodec) || VIDEO_CODECS[0];
+          return {
+            videoCodecType: vc.fourCCInt,
+            type: "stream",
+            audioBitRate: Number(e.abitrateK) * 1000,
+            GOP: Number(e.framerate) || 30,
+            frameRate: Number(e.framerate) || 30,
+            id: e.id || uuid4(),
+            name: e.name || "SRT Preset",
+            description: e.description || "",
+            url: srt,
+            videoBitRate: Number(e.vbitrateK) * 1000,
+            allowFrameReodering: false,
+            videoHeight: res.h,
+            videoWidth: res.w,
+          };
+        });
+      } else {
+        j.lineups = [{
+          type: "lineup",
+          id: uuid4(),
+          name: state.title || "Local Lineup",
+          description: "",
+          channels: state.entries.map(e => ({ id: e.id || uuid4(), name: e.name || "Channel", url: buildSrtUrl(e, "play") })),
+        }];
+      }
+
+      const blob = new Blob([JSON.stringify(j, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = (state.title || "lineup").replace(/[^a-z0-9_\-]+/gi, "_") + ".haiplay";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    function importHaiplayFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const j = JSON.parse(reader.result);
+          const iconB64 = typeof j.icon === "string" && j.icon.length > 0 ? j.icon : DEFAULT_ICON_BASE64;
+          state.title = j.name || "Imported Lineup";
+          state.fileIconDataUrl = "data:image/png;base64," + iconB64;
+
+          const streamItems = Array.isArray(j.lineups) ? j.lineups.filter(x => x && x.type === "stream") : [];
+          if (streamItems.length) {
+            state.exportKind = "stream";
+            state.entries = streamItems.map((it) => {
+              let host = ""; let port = 0; let qs = new URLSearchParams();
+              try {
+                const urlNoScheme = String(it.url||"").replace(/^srt:\/\//, "");
+                const [hostPort, query] = urlNoScheme.split("?");
+                if (hostPort.includes(":")) { const [h, p] = hostPort.split(":"); host = h; port = parseInt(p, 10) || 0; }
+                else { port = parseInt(hostPort, 10) || 0; }
+                qs = new URLSearchParams(query || "");
+              } catch {}
+              const enc = Number(qs.get("Encryption") || 0);
+              const localPort = Number(qs.get("LocalPort") || 0);
+              const mode = host ? (qs.has("Rendezvous") ? "rendezvous" : "caller") : "listener";
+              const vc = VIDEO_CODECS.find(v => v.fourCCInt === Number(it.videoCodecType))?.key || "H264";
+              return {
+                name: it.name || "Imported",
+                id: it.id || uuid4(),
+                mode, host, port: port || 9000,
+                encryption: enc,
+                passphrase: decodeURIComponent(qs.get("Passphrase") || ""),
+                streamid: qs.get("StreamID") || "",
+                latency: Number(qs.get("Latency") || 200),
+                localPort,
+                vcodec: vc,
+                vbitrateK: Math.round(Number(it.videoBitRate || 2000000) / 1000),
+                abitrateK: Math.round(Number(it.audioBitRate || 128000) / 1000),
+                resolution: (() => { const w = Number(it.videoWidth || 1280); const h = Number(it.videoHeight || 720); const match = RES_PRESETS.find(r => r.w === w && r.h === h); return match ? match.key : "720p"; })(),
+                framerate: Number(it.frameRate || 30),
+                description: it.description || "",
+              };
+            });
+          } else {
+            const lineup = (Array.isArray(j.lineups) ? j.lineups : []).find(x => x?.type === "lineup");
+            if (lineup && Array.isArray(lineup.channels)) {
+              state.exportKind = "lineup";
+              state.entries = lineup.channels.map(ch => {
+                try {
+                  const raw = String(ch.url || "");
+                  const no = raw.replace(/^srt:\/\//, "");
+                  const [hp, q] = no.split("?");
+                  const qs = new URLSearchParams(q || "");
+                  const hasHost = hp.includes(":") && hp.split(":")[0] !== "";
+                  const port = parseInt(hasHost ? hp.split(":")[1] : hp, 10) || 0;
+                  const mode = hasHost ? (qs.has("Rendezvous") ? "rendezvous" : "caller") : "listener";
+                  return {
+                    ...DEFAULT_ENTRY(),
+                    id: ch.id || uuid4(),
+                    name: ch.name || "Channel",
+                    host: hasHost ? hp.split(":")[0] : "",
+                    port,
+                    mode,
+                    encryption: Number(qs.get("Encryption") || 0),
+                    passphrase: decodeURIComponent(qs.get("Passphrase") || ""),
+                    streamid: qs.get("StreamID") || "",
+                    latency: Number(qs.get("Latency") || 200),
+                    localPort: Number(qs.get("LocalPort") || 0),
+                  };
+                } catch {
+                  return { ...DEFAULT_ENTRY(), name: ch.name || "Channel" };
+                }
+              });
+            } else {
+              alert("Imported file had no recognized items. Loaded title & icon only.");
+            }
+          }
+          render();
+        } catch (e) {
+          alert("Invalid .haiplay JSON");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const title = document.getElementById("title");
+      title.value = state.title;
+      title.addEventListener("input", () => { state.title = title.value; });
+
+      const exportKind = document.getElementById("export-kind");
+      exportKind.value = state.exportKind;
+      exportKind.addEventListener("input", () => { state.exportKind = exportKind.value; render(); });
+
+      document.getElementById("add").addEventListener("click", () => { state.entries.push(DEFAULT_ENTRY()); render(); });
+      document.getElementById("export-btn").addEventListener("click", exportHaiplay);
+
+      const iconbox = document.getElementById("iconbox");
+      const iconimg = document.getElementById("iconimg");
+      iconimg.src = state.fileIconDataUrl;
+      iconbox.addEventListener("dragover", (e) => e.preventDefault());
+      iconbox.addEventListener("drop", (e) => {
+        e.preventDefault();
+        const f = e.dataTransfer.files?.[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => { state.fileIconDataUrl = String(reader.result); iconimg.src = state.fileIconDataUrl; };
+        reader.readAsDataURL(f);
+      });
+
+      const imp = document.getElementById("import-file");
+      imp.addEventListener("change", () => { const f = imp.files?.[0]; if (f) importHaiplayFile(f); });
+
+      const ulIn = document.getElementById("ul-in");
+      const ulOut = document.getElementById("ul-out");
+      ulIn.addEventListener("input", () => { const url = ulIn.value.trim(); ulOut.textContent = url ? makeLineupUniversalLink(url) : ""; });
+
+      render();
+    });
+  </script>
+<script>
+// Register service worker for offline support
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function() {
+    navigator.serviceWorker.register("./sw.js").catch(console.error);
+  });
+}
+</script>
+</body>
+</html>
